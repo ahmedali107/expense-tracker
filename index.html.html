@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passbook: my expense tracker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#e6edff;--card:#151c32cc;--line:#2a3558;--cy:#22d3ee;--vi:#8b5cf6;--red:#fb7185;--green:#34d399}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:1000px;padding:16px 16px 90px;background:#0a0f1f radial-gradient(circle at 85% 0,#8b5cf633,transparent 45%) fixed;color:var(--ink);font:16px/1.4 "Space Grotesk",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}h1{margin:0;color:var(--cy)}h2{margin:0 0 12px;font-size:1.1rem}
+.box,#cards div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;min-width:0}
+#hero{background:linear-gradient(135deg,#6d28d9,#0e7490);box-shadow:0 0 30px #8b5cf655}#hero b{display:block;font-size:2.4rem}
+input,select,button{font:inherit;color:inherit;background:#0f172a;border:1px solid var(--line);border-radius:12px;padding:10px;width:100%;min-width:0}
+button{width:auto;cursor:pointer;background:linear-gradient(90deg,#7c3aed,#0891b2);border:0}
+#login{max-width:360px;margin:40px auto;display:grid;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.row>*{flex:1 1 130px}.row>button{flex:0 0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;margin-bottom:12px}
+#amount{font-size:1.8rem}
+.two,#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:0 12px}
+#cards{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}#cards b{display:block;font-size:1.4rem}
+.chart{position:relative;height:260px}
+ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}li button{padding:4px 10px}
+.in{color:var(--green)}.out{color:var(--red)}progress{width:100%;accent-color:var(--cy)}
+.scroll{overflow-x:auto}#heat{display:grid;grid-template-rows:repeat(7,13px);grid-auto-flow:column;grid-auto-columns:13px;gap:3px;width:max-content}#heat i{background:var(--line);border-radius:3px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:4px;padding:8px;background:#0f172af2;z-index:5}
+nav button{background:none;padding:10px}nav button.on{background:#8b5cf655}
+@media(min-width:800px){nav{position:static;background:none;justify-content:flex-start}body{padding-bottom:16px}}
+</style>
+</head>
+<body>
+<header><h1>Passbook</h1><div id="clock"></div><button id="logout" hidden>Log out</button></header>
+
+<form id="login" class="box">
+  <h2>Log in</h2>
+  <input id="email" type="email" placeholder="Email" required>
+  <input id="password" type="password" placeholder="Password" required>
+  <button>Log in</button>
+  <p id="loginMsg"></p>
+</form>
+
+<main id="app" hidden>
+<nav><button data-tab="home" class="on">Home</button><button data-tab="add">➕ Add</button><button data-tab="history">History</button><button data-tab="reports">Reports</button><button data-tab="plan">Plan</button><button data-tab="settings">Settings</button></nav>
+<div data-page="home"><section id="hero" class="box"></section><div id="quick" class="row"></div><section class="box" id="dueBox"><h2>Due soon</h2><ul id="dueSoon"></ul></section>
+<div class="two"><section class="box"><h2>This month</h2><div class="chart"><canvas id="pie"></canvas></div></section><section class="box"><h2>Recent</h2><ul id="recent"></ul></section></div></div>
+<div data-page="add" hidden><form id="entry" class="box">
+    <h2 id="formTitle">Add entry</h2>
+    <div class="grid">
+      <select id="type"><option value="expense">Expense (debit)</option><option value="income">Income (credit)</option><option value="lent">Lent (they owe me)</option><option value="borrowed">Borrowed (I owe them)</option></select>
+      <input id="amount" type="number" step="0.01" min="0.01" placeholder="Amount ₹" required>
+      <select id="category"></select>
+      <select id="mode"><option value="upi">UPI</option><option value="cash">Cash</option><option value="debit_card">Debit card</option><option value="credit_card">Credit card</option></select>
+      <input id="person" placeholder="Person's name">
+      <label>Date<input id="date" type="date" required></label>
+      <label>Due date<input id="due" type="date"></label>
+      <input id="note" placeholder="Note">
+    </div>
+    <button id="save">Save entry</button> <button type="button" id="cancel">Clear</button>
+  </form></div>
+<div data-page="history" hidden><section class="box"><div class="row"><input id="search" placeholder="Search"><select id="fcat"></select><select id="fmode"><option value="">All modes</option><option value="upi">UPI</option><option value="cash">Cash</option><option value="debit_card">Debit card</option><option value="credit_card">Credit card</option></select><label>From<input id="from" type="date"></label><label>To<input id="to" type="date"></label></div><div class="row"><button id="pdf">Export PDF</button><button id="export">Export CSV</button></div><ul id="list"></ul></section></div>
+<div data-page="reports" hidden><div class="row"><select id="period"><option value="day">Daily</option><option value="month" selected>Monthly</option><option value="quarter">Quarterly</option><option value="year">Yearly</option></select><input id="anchor" type="date"></div><div id="cards"></div>
+<div class="two"><section class="box"><h2>By category</h2><div class="chart"><canvas id="pie2"></canvas></div></section><section class="box"><h2>Trend</h2><div class="chart"><canvas id="bar"></canvas></div></section></div>
+<section class="box"><h2>Heat map</h2><div class="scroll"><div id="heat"></div></div></section><section class="box"><h2>Where you can save</h2><ul id="tips"></ul></section></div>
+<div data-page="plan" hidden><section class="box"><h2>Category budgets</h2><form id="budget" class="row"><select id="bcat"></select><input id="blimit" type="number" placeholder="Limit ₹" required><button>Set</button></form><div id="budgets"></div></section>
+<section class="box"><h2>Savings goals</h2><form id="goal" class="row"><input id="gname" type="text" placeholder="Goal" required><input id="gtarget" type="number" placeholder="Target ₹" min="1" required><button>Add</button></form><ul id="goals"></ul></section>
+<section class="box"><h2>Who owes whom</h2><ul id="ledger"></ul></section></div>
+<div data-page="settings" hidden><section class="box"><h2>Recurring expenses</h2><form id="rec" class="row"><input id="rtitle" type="text" placeholder="Title" required><input id="ramount" type="number" placeholder="₹" min="1" required><select id="rcat"></select><select id="rmode"><option value="upi">UPI</option><option value="cash">Cash</option><option value="debit_card">Debit card</option><option value="credit_card">Credit card</option></select><select id="rfreq"><option>monthly</option><option>weekly</option><option>yearly</option></select><label>Next due<input id="rdue" type="date" required></label><button>Add</button></form><ul id="recList"></ul></section>
+<section class="box"><h2>Quick add buttons</h2><form id="qa" class="row"><input id="qlabel" type="text" placeholder="Chai" required><input id="qamount" type="number" placeholder="₹" min="1" required><select id="qcat"></select><select id="qmode"><option value="upi">UPI</option><option value="cash">Cash</option><option value="debit_card">Debit card</option><option value="credit_card">Credit card</option></select><button>Add</button></form><ul id="qaList"></ul></section>
+<section class="box"><h2>Categories</h2><form id="cat" class="row"><input id="cname" type="text" placeholder="New category" required><input id="ccolor" type="color" value="#22d3ee"><button>Add</button></form><ul id="catList"></ul></section></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script>
+const db = supabase.createClient('https://wiububqfyvyjlgggvwsm.supabase.co', 'sb_publishable_gM3fvWh3E9TU_2Stb7Fj5Q_7E7hCT-J');
+const $ = id => document.getElementById(id);
+const CATS = ['Food','Travel','Rent','Bills','Recharge','Shopping','Education','Health','Entertainment','Subscriptions','Freelance','Salary','Other'];
+let entries = [], repays = [], budgets = [], editing = null, pie, bar;
+
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const rs = n => '₹' + n.toLocaleString('en-IN', {maximumFractionDigits: 2});
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const sum = a => a.reduce((t, x) => t + Number(x.amount), 0);
+
+$('category').innerHTML = CATS.map(c => `<option>${c}</option>`).join('');
+$('bcat').innerHTML = ['Overall', ...CATS].map(c => `<option>${c}</option>`).join('');
+$('anchor').value = $('date').value = iso(new Date());
+setInterval(() => $('clock').textContent = new Date().toLocaleString('en-IN', {weekday:'long', day:'numeric', month:'long', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'}), 1000);
+
+// Login
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await db.auth.signInWithPassword({email: $('email').value, password: $('password').value});
+  $('loginMsg').textContent = error ? error.message : '';
+  if (!error) start();
+};
+$('logout').onclick = async () => { await db.auth.signOut(); location.reload(); };
+db.auth.getSession().then(({data}) => data.session && start());
+
+function start() {
+  $('login').hidden = true; $('app').hidden = $('logout').hidden = false;
+  load();
+}
+function check({data, error}) {
+  if (error) { alert('Could not reach your data: ' + error.message); throw error; }
+  return data;
+}
+async function all(table) {
+  let rows = [], page;
+  do {
+    page = check(await db.from(table).select('*').order('id').range(rows.length, rows.length + 999));
+    rows = rows.concat(page);
+  } while (page.length === 1000);
+  return rows;
+}
+async function load() {
+  [entries, repays, budgets] = await Promise.all(['entries','repayments','budgets'].map(all));
+  entries.sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.created_at.localeCompare(a.created_at));
+  render();
+}
+
+// Periods: offset 0 is the selected one, -1 the one before
+function range(offset) {
+  const d = new Date($('anchor').value + 'T00:00'), p = $('period').value;
+  let y = d.getFullYear(), m = d.getMonth(), a, b, label;
+  if (p === 'day') { a = new Date(y, m, d.getDate()+offset); b = a; label = a.toLocaleDateString('en-IN',{day:'numeric',month:'short'}); }
+  else if (p === 'month') { a = new Date(y, m+offset, 1); b = new Date(y, m+offset+1, 0); label = a.toLocaleDateString('en-IN',{month:'short',year:'2-digit'}); }
+  else if (p === 'quarter') { const q = m - m%3 + 3*offset; a = new Date(y, q, 1); b = new Date(y, q+3, 0); label = `Q${a.getMonth()/3+1} ${a.getFullYear()}`; }
+  else { a = new Date(y+offset, 0, 1); b = new Date(y+offset, 11, 31); label = String(y+offset); }
+  return {from: iso(a), to: iso(b), label};
+}
+const inRange = (r, type) => entries.filter(e => e.type === type && e.entry_date >= r.from && e.entry_date <= r.to);
+const byCat = list => list.reduce((o, e) => (o[e.category] = (o[e.category] || 0) + Number(e.amount), o), {});
+const due = e => Number(e.amount) - sum(repays.filter(r => r.entry_id === e.id));
+const owed = type => entries.filter(e => e.type === type).reduce((t, e) => t + due(e), 0);
+
+function render() {
+  const now = range(0), spent = sum(inRange(now,'expense')), income = sum(inRange(now,'income'));
+  const balance = entries.reduce((t, e) => t + (['income','borrowed'].includes(e.type) ? 1 : -1) * Number(e.amount), 0)
+    + repays.reduce((t, r) => t + (entries.find(e => e.id === r.entry_id)?.type === 'lent' ? 1 : -1) * Number(r.amount), 0);
+  const today = iso(new Date());
+  $('cards').innerHTML = [['Spent today', sum(inRange({from:today,to:today},'expense'))], [`Spent, ${now.label}`, spent], [`Income, ${now.label}`, income], ['Balance', balance], ['Others owe me', owed('lent')], ['I owe others', owed('borrowed')]]
+    .map(([k, v]) => `<div>${k}<b>${rs(v)}</b></div>`).join('');
+  drawCharts(now); drawHeat(); drawTips(now); drawLedger(); drawBudgets(); drawList();
+}
+
+function drawCharts(now) {
+  const cats = byCat(inRange(now,'expense')), past = [-5,-4,-3,-2,-1,0].map(range);
+  const color = getComputedStyle(document.body).color;
+  pie?.destroy(); bar?.destroy();
+  pie = new Chart($('pie'), {type:'pie', data:{labels:Object.keys(cats), datasets:[{data:Object.values(cats), backgroundColor:['#1f5fbf','#d1493b','#1d9a62','#e0a100','#7b4fb5','#008c99','#d0568b','#6b7f2a','#c96a1b','#5566cc','#888','#2f8f8f','#a0522d']}]}, options:{maintainAspectRatio:false, plugins:{legend:{position:'bottom', labels:{color}}}}});
+  bar = new Chart($('bar'), {type:'bar', data:{labels:past.map(r => r.label), datasets:[{label:'Spent ₹', data:past.map(r => sum(inRange(r,'expense'))), backgroundColor:'#1f5fbf'}]}, options:{maintainAspectRatio:false, scales:{x:{ticks:{color}}, y:{beginAtZero:true, ticks:{color}}}, plugins:{legend:{display:false}}}});
+}
+
+function drawHeat() {
+  const y = Number($('anchor').value.slice(0,4)), days = {};
+  inRange({from:`${y}-01-01`, to:`${y}-12-31`}, 'expense').forEach(e => days[e.entry_date] = (days[e.entry_date] || 0) + Number(e.amount));
+  const max = Math.max(1, ...Object.values(days));
+  let html = '<span></span>'.repeat(new Date(y,0,1).getDay());
+  for (let d = new Date(y,0,1); d.getFullYear() === y; d.setDate(d.getDate()+1)) {
+    const k = iso(d), v = days[k];
+    html += `<i title="${k}: ${rs(v || 0)}" ${v ? `style="background:var(--red);opacity:${0.3 + 0.7*v/max}"` : ''}></i>`;
+  }
+  $('heat').innerHTML = html;
+}
+
+function drawTips(now) {
+  const list = inRange(now,'expense'), cats = byCat(list), prev = byCat(inRange(range(-1),'expense')), tips = [];
+  const top = Object.entries(cats).sort((a,b) => b[1]-a[1])[0];
+  if (top) tips.push(`${top[0]} is your biggest spend. Cutting it by 10% saves ${rs(top[1]*0.1)}.`);
+  for (const c in cats) if (prev[c] && cats[c] > prev[c]*1.2) tips.push(`${c} is up ${Math.round((cats[c]/prev[c]-1)*100)}% on the previous period.`);
+  const small = list.filter(e => Number(e.amount) <= 100);
+  if (small.length >= 5) tips.push(`${small.length} small spends (₹100 or less) add up to ${rs(sum(small))}.`);
+  if (cats.Subscriptions) tips.push(`Subscriptions cost ${rs(cats.Subscriptions)}. Cancel any you don't use.`);
+  const overall = budgets.find(b => b.category === 'Overall');
+  if (overall) {
+    const t = new Date(), first = new Date(t.getFullYear(), t.getMonth(), 1), end = new Date(t.getFullYear(), t.getMonth()+1, 0);
+    const left = overall.monthly_limit - sum(inRange({from:iso(first), to:iso(end)},'expense'));
+    tips.push(left > 0 ? `You can spend about ${rs(Math.floor(left/(end.getDate()-t.getDate()+1)))} a day for the rest of this month.` : 'You have used up this month\'s budget.');
+  }
+  $('tips').innerHTML = (tips.length ? tips : ['Add a few expenses to see suggestions.']).map(t => `<li>${esc(t)}</li>`).join('');
+}
+
+function drawLedger() {
+  const open = entries.filter(e => ['lent','borrowed'].includes(e.type) && due(e) > 0.001);
+  $('ledger').innerHTML = open.map(e => `<li><span>${esc(e.person)} ${e.type === 'lent' ? 'owes you' : ': you owe'} <b>${rs(due(e))}</b>${e.due_date ? `<br><small class="${e.due_date < iso(new Date()) ? 'out' : ''}">Due ${e.due_date}</small>` : ''}</span><button data-pay="${e.id}">Record repayment</button></li>`).join('') || '<li>Nothing pending.</li>';
+}
+
+function drawBudgets() {
+  const t = new Date(), r = {from: iso(new Date(t.getFullYear(), t.getMonth(), 1)), to: iso(new Date(t.getFullYear(), t.getMonth()+1, 0))};
+  const list = inRange(r,'expense');
+  $('budgets').innerHTML = budgets.map(b => {
+    const used = sum(b.category === 'Overall' ? list : list.filter(e => e.category === b.category)), pct = Math.round(used / b.monthly_limit * 100);
+    return `<p class="${pct >= 80 ? 'out' : ''}">${esc(b.category)}: ${rs(used)} of ${rs(Number(b.monthly_limit))} (${pct}%)${pct >= 100 ? ', over budget' : pct >= 80 ? ', almost there' : ''}<progress max="100" value="${Math.min(pct,100)}"></progress></p>`;
+  }).join('') || '<p>No budgets yet.</p>';
+}
+
+function filtered() {
+  const q = $('search').value.toLowerCase(), r = range(0);
+  return entries.filter(e => e.entry_date >= r.from && e.entry_date <= r.to && [e.type, e.category, e.person, e.note, e.mode].join(' ').toLowerCase().includes(q));
+}
+function drawList() {
+  $('list').innerHTML = filtered().map(e => `<li><span>${e.entry_date}, ${esc(e.category || e.person)} (${e.type}, ${e.mode.replace('_',' ')})<br><small>${esc([e.person, e.note].filter(Boolean).join(': '))}</small></span><span><b class="${['income','borrowed'].includes(e.type) ? 'in' : 'out'}">${rs(Number(e.amount))}</b> <button data-edit="${e.id}">Edit</button> <button data-del="${e.id}">Delete</button></span></li>`).join('') || '<li>No entries in this period.</li>';
+}
+
+// Saving and actions
+function syncForm() {
+  const loan = ['lent','borrowed'].includes($('type').value);
+  $('person').hidden = $('due').parentElement.hidden = !loan;
+  $('category').hidden = loan;
+  $('person').required = loan;
+}
+function resetForm() {
+  editing = null; $('entry').reset(); $('date').value = iso(new Date());
+  $('formTitle').textContent = 'Add entry'; syncForm();
+}
+$('type').onchange = syncForm; $('cancel').onclick = resetForm; syncForm();
+
+$('entry').onsubmit = async e => {
+  e.preventDefault();
+  const loan = ['lent','borrowed'].includes($('type').value);
+  const row = {type:$('type').value, amount:$('amount').value, category: loan ? null : $('category').value, mode:$('mode').value, person: loan ? $('person').value.trim() : null, due_date: loan && $('due').value || null, entry_date:$('date').value, note:$('note').value};
+  $('save').disabled = true;
+  try {
+    check(await (editing ? db.from('entries').update(row).eq('id', editing) : db.from('entries').insert(row)));
+    resetForm(); await load();
+  } finally { $('save').disabled = false; }
+};
+$('budget').onsubmit = async e => {
+  e.preventDefault();
+  check(await db.from('budgets').upsert({category:$('bcat').value, monthly_limit:$('blimit').value}, {onConflict:'user_id,category'}));
+  $('blimit').value = ''; load();
+};
+$('app').addEventListener('click', async ev => {
+  const {pay, edit, del} = ev.target.dataset;
+  if (pay) {
+    const e = entries.find(x => x.id === pay), amount = Number(prompt('Amount repaid ₹', due(e)));
+    if (!(amount > 0 && amount <= due(e) + 0.001)) return;
+    const mode = confirm('Paid by UPI? Press Cancel for cash.') ? 'upi' : 'cash';
+    check(await db.from('repayments').insert({entry_id:pay, amount, mode})); load();
+  }
+  if (del && confirm('Delete this entry?')) { check(await db.from('entries').delete().eq('id', del)); load(); }
+  if (edit) {
+    const e = entries.find(x => x.id === edit);
+    editing = edit; $('type').value = e.type; syncForm();
+    $('amount').value = e.amount; $('category').value = e.category || 'Other'; $('mode').value = e.mode;
+    $('person').value = e.person || ''; $('due').value = e.due_date || ''; $('date').value = e.entry_date; $('note').value = e.note || '';
+    $('formTitle').textContent = 'Edit entry'; $('entry').scrollIntoView();
+  }
+});
+$('period').onchange = $('anchor').onchange = () => { if (!$('anchor').value) $('anchor').value = iso(new Date()); render(); };
+$('search').oninput = drawList;
+$('export').onclick = () => {
+  const cols = ['entry_date','type','amount','category','mode','person','note'];
+  const cell = v => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g,'""')}"`;
+  const csv = [cols.join(','), ...filtered().map(e => cols.map(c => cell(e[c])).join(','))].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], {type:'text/csv'})); a.download = 'expenses.csv'; a.click();
+};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script>
+let cats=[],goals=[],recs=[],quicks=[],pie2;
+const color=n=>cats.find(c=>c.name===n)?.color||'#94a3b8';
+const monthRange=o=>{const t=new Date();return{from:iso(new Date(t.getFullYear(),t.getMonth()+o,1)),to:iso(new Date(t.getFullYear(),t.getMonth()+o+1,0))}};
+const rm=(t,id)=>`<button data-rm="${t}:${id}">✕</button>`;
+function show(tab){document.querySelectorAll('[data-page]').forEach(p=>p.hidden=p.dataset.page!==tab);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));scrollTo(0,0);render()}
+async function load(){
+  [entries,repays,budgets,cats,goals,recs,quicks]=await Promise.all(['entries','repayments','budgets','categories','goals','recurring','quick_adds'].map(all));
+  entries.sort((a,b)=>b.entry_date.localeCompare(a.entry_date)||b.created_at.localeCompare(a.created_at));
+  const names=cats.map(c=>c.name);
+  for(const [id,first] of [['category'],['rcat'],['qcat'],['bcat','Overall'],['fcat','All categories']]){
+    const old=$(id).value;
+    $(id).innerHTML=(first?`<option value="${id==='fcat'?'':first}">${first}</option>`:'')+names.map(n=>`<option>${esc(n)}</option>`).join('');
+    if([...$(id).options].some(o=>o.value===old))$(id).value=old;
+  }
+  render();
+}
+function donut(canvas,list,extra={}){
+  const d=byCat(list);
+  return new Chart(canvas,{type:'doughnut',data:{labels:Object.keys(d),datasets:[{data:Object.values(d),backgroundColor:Object.keys(d).map(color),borderWidth:0}]},options:{maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom',labels:{color:extra.ink||'#e6edff'}}},...extra}});
+}
+function trend(canvas,extra={}){
+  const past=[-5,-4,-3,-2,-1,0].map(range),ink=extra.ink||'#e6edff';
+  return new Chart(canvas,{type:'bar',data:{labels:past.map(r=>r.label),datasets:[{data:past.map(r=>sum(inRange(r,'expense'))),backgroundColor:'#8b5cf6',borderRadius:8}]},options:{maintainAspectRatio:false,scales:{x:{ticks:{color:ink}},y:{beginAtZero:true,ticks:{color:ink}}},plugins:{legend:{display:false}},...extra}});
+}
+function drawCharts(now){
+  pie?.destroy();pie2?.destroy();bar?.destroy();
+  pie=donut($('pie'),inRange(monthRange(0),'expense'));pie2=donut($('pie2'),inRange(now,'expense'));bar=trend($('bar'));
+}
+function drawHero(){
+  const t=new Date(),today=iso(t),list=inRange(monthRange(0),'expense'),spent=sum(list),last=sum(inRange(monthRange(-1),'expense'));
+  const days=new Date(t.getFullYear(),t.getMonth()+1,0).getDate(),b=budgets.find(x=>x.category==='Overall');
+  const left=b?b.monthly_limit-spent:0;
+  const none=t.getDate()-new Set(list.filter(e=>e.entry_date<=today).map(e=>e.entry_date)).size;
+  $('hero').innerHTML=(b?`${left<0?'Over budget by':'Remaining this month'}<b>${rs(Math.abs(left))}</b>Safe to spend: ${rs(Math.max(0,Math.floor(left/(days-t.getDate()+1))))}/day<progress max="${b.monthly_limit}" value="${spent}"></progress>`:`Spent this month<b>${rs(spent)}</b>Set an "Overall" budget in Plan to see your safe daily amount.<br>`)
+   +`Today: ${rs(sum(list.filter(e=>e.entry_date===today)))} · Daily average: ${rs(Math.round(spent/t.getDate()))} · No-spend days: ${none}<br>Last month total: ${rs(last)}`;
+}
+function drawBudgets(){
+  const list=inRange(monthRange(0),'expense');
+  $('budgets').innerHTML=budgets.map(b=>{const used=sum(b.category==='Overall'?list:list.filter(e=>e.category===b.category)),p=Math.round(used/b.monthly_limit*100);
+    return `<p class="${p>=80?'out':''}">${esc(b.category)}: ${rs(used)} of ${rs(+b.monthly_limit)} (${p}%) ${rm('budgets',b.id)}<progress max="100" value="${Math.min(p,100)}"></progress></p>`}).join('')||'<p>No budgets yet.</p>';
+}
+function filtered(){
+  const q=$('search').value.toLowerCase(),c=$('fcat').value,m=$('fmode').value,f=$('from').value,t=$('to').value;
+  return entries.filter(e=>(!c||e.category===c)&&(!m||e.mode===m)&&(!f||e.entry_date>=f)&&(!t||e.entry_date<=t)&&[e.type,e.category,e.person,e.note].join(' ').toLowerCase().includes(q));
+}
+const item=e=>`<li><span><span style="color:${color(e.category)}">●</span> ${esc(e.category||e.person)}<br><small>${e.entry_date} · ${e.type} · ${e.mode.replace('_',' ')} ${esc(e.note)}</small></span><span><b class="${['income','borrowed'].includes(e.type)?'in':'out'}">${rs(+e.amount)}</b> <button data-edit="${e.id}">✎</button> <button data-del="${e.id}">✕</button></span></li>`;
+function drawList(){
+  $('list').innerHTML=filtered().map(item).join('')||'<li>No entries.</li>';
+  $('recent').innerHTML=entries.slice(0,5).map(item).join('')||'<li>No entries yet.</li>';
+}
+function drawExtras(){
+  const soon=iso(new Date(Date.now()+7*864e5));
+  const rec=(r,pay)=>`<li><span>${esc(r.title)} ${rs(+r.amount)}<br><small>${r.frequency}, due ${r.next_due}</small></span><span>${pay?`<button data-rpay="${r.id}">Mark paid</button>`:rm('recurring',r.id)}</span></li>`;
+  const due7=recs.filter(r=>r.next_due<=soon);
+  $('dueBox').hidden=!due7.length;$('dueSoon').innerHTML=due7.map(r=>rec(r,true)).join('');
+  $('recList').innerHTML=recs.map(r=>rec(r)).join('');
+  $('quick').innerHTML=quicks.map(q=>`<button data-quick="${q.id}">+ ${esc(q.label)} ${rs(+q.amount)}</button>`).join('');
+  $('qaList').innerHTML=quicks.map(q=>`<li>${esc(q.label)} ${rs(+q.amount)} ${rm('quick_adds',q.id)}</li>`).join('');
+  $('catList').innerHTML=cats.map(c=>`<li><span><span style="color:${esc(c.color)}">●</span> ${esc(c.name)}</span>${rm('categories',c.id)}</li>`).join('');
+  $('goals').innerHTML=goals.map(g=>`<li style="display:block">${esc(g.name)}: ${rs(+g.saved)} of ${rs(+g.target)}<progress max="${g.target}" value="${g.saved}"></progress><button data-save="${g.id}">Add money</button> ${rm('goals',g.id)}</li>`).join('');
+}
+function render(){
+  const now=range(0);
+  $('cards').innerHTML=[['Spent',sum(inRange(now,'expense'))],['Income',sum(inRange(now,'income'))],['Others owe me',owed('lent')],['I owe',owed('borrowed')]].map(([k,v])=>`<div>${k}<b>${rs(v)}</b></div>`).join('');
+  drawHero();drawCharts(now);drawHeat();drawTips(now);drawLedger();drawBudgets();drawList();drawExtras();
+}
+async function save(table,row){check(await db.from(table).insert(row));await load()}
+function add(id,table,row){$(id).onsubmit=async e=>{e.preventDefault();await save(table,row());$(id).reset()}}
+add('goal','goals',()=>({name:$('gname').value,target:$('gtarget').value}));
+add('rec','recurring',()=>({title:$('rtitle').value,amount:$('ramount').value,category:$('rcat').value,mode:$('rmode').value,frequency:$('rfreq').value,next_due:$('rdue').value}));
+add('qa','quick_adds',()=>({label:$('qlabel').value,amount:$('qamount').value,category:$('qcat').value,mode:$('qmode').value}));
+add('cat','categories',()=>({name:$('cname').value.trim(),color:$('ccolor').value}));
+function nextDate(s,f){const d=new Date(s+'T00:00');if(f==='weekly')d.setDate(d.getDate()+7);else{const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+(f==='yearly'?12:1));d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}return iso(d)}
+$('app').addEventListener('click',async ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  const {tab,rm:del,quick,rpay,save:goal,edit}=b.dataset;
+  if(tab)show(tab);
+  if(edit){show('add');const c=entries.find(e=>e.id===edit).category;if(c){if(![...$('category').options].some(o=>o.value===c))$('category').add(new Option(c));$('category').value=c}}
+  if(del&&confirm('Delete this?')){const [t,id]=del.split(':');check(await db.from(t).delete().eq('id',id));load()}
+  if(quick){const q=quicks.find(x=>x.id===quick);b.disabled=true;await save('entries',{type:'expense',amount:q.amount,category:q.category,mode:q.mode,note:q.label,entry_date:iso(new Date())})}
+  if(rpay){const r=recs.find(x=>x.id===rpay);b.disabled=true;check(await db.from('entries').insert({type:'expense',amount:r.amount,category:r.category,mode:r.mode,note:r.title,entry_date:iso(new Date())}));check(await db.from('recurring').update({next_due:nextDate(r.next_due,r.frequency)}).eq('id',rpay));load()}
+  if(goal){const g=goals.find(x=>x.id===goal),n=Number(prompt('Amount saved ₹'));if(n>0){check(await db.from('goals').update({saved:+g.saved+n}).eq('id',goal));load()}}
+});
+['fcat','fmode','from','to'].forEach(i=>$(i).onchange=drawList);
+$('pdf').onclick=()=>{
+  const list=filtered(),doc=new jspdf.jsPDF(),money=n=>'Rs '+n.toLocaleString('en-IN');
+  const total=t=>sum(list.filter(e=>e.type===t)),spent=list.filter(e=>e.type==='expense');
+  const head=s=>{doc.setFillColor('#151c32');doc.rect(0,0,210,22,'F');doc.setTextColor('#22d3ee');doc.setFontSize(16);doc.text(s,14,14);doc.setTextColor('#111827')};
+  const image=(make,x,y,w,ht)=>{const c=document.createElement('canvas');c.width=w*8;c.height=ht*8;const ch=make(c,{ink:'#111827',responsive:false,animation:false,devicePixelRatio:2});doc.addImage(c.toDataURL(),'PNG',x,y,w,ht);ch.destroy()};
+  head('Dashboard: '+($('from').value||'start')+' to '+($('to').value||iso(new Date())));
+  [['Income',total('income'),'#059669'],['Spent',total('expense'),'#e11d48'],['Lent',total('lent'),'#7c3aed'],['Borrowed',total('borrowed'),'#0891b2']].forEach(([k,v,c],i)=>{const x=14+i*46;doc.setFillColor(c);doc.roundedRect(x,28,43,20,3,3,'F');doc.setTextColor('#ffffff');doc.setFontSize(10);doc.text(k,x+4,35);doc.setFontSize(12);doc.text(money(v),x+4,43)});
+  doc.setTextColor('#111827');doc.text('Spending by category',14,58);
+  if(spent.length)image((c,o)=>donut(c,spent,o),45,62,120,100);
+  doc.text('Spending trend',14,172);image(trend,14,176,182,60);
+  doc.text('Daily heat map '+$('anchor').value.slice(0,4),14,244);
+  [...$('heat').children].forEach((el,i)=>{if(el.tagName!=='I')return;const o=+el.style.opacity;doc.setFillColor(o>.7?'#e11d48':o?'#fda4af':'#e5e7eb');doc.rect(14+Math.floor(i/7)*3.4,248+(i%7)*3.4,2.8,2.8,'F')});
+  doc.addPage();head('Categories');
+  const all_=sum(spent),rows=Object.entries(byCat(spent)).sort((a,b)=>b[1]-a[1]);
+  doc.autoTable({startY:28,head:[['Category','Amount','Share']],body:rows.map(([c,v])=>[c,money(v),Math.round(v/all_*100)+'%']),didParseCell:d=>{if(d.section==='body'&&d.column.index===0){d.cell.styles.fillColor=color(d.cell.raw);d.cell.styles.fontStyle='bold'}}});
+  doc.addPage();head('All entries');
+  let month='';const body=[];
+  list.forEach(e=>{const m=new Date(e.entry_date+'T00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});if(m!==month){month=m;body.push([{content:m,colSpan:6,styles:{fillColor:'#ede9fe',fontStyle:'bold'}}])}body.push([e.entry_date,e.type,e.category||e.person,e.mode.replace('_',' '),e.note||'',money(+e.amount)])});
+  doc.autoTable({startY:28,head:[['Date','Type','Category / person','Mode','Note','Amount']],body,headStyles:{fillColor:'#151c32'},didParseCell:d=>{if(d.section==='body'&&d.column.index===2&&cats.some(c=>c.name===d.cell.raw))d.cell.styles.textColor=color(d.cell.raw)}});
+  const open=entries.filter(e=>['lent','borrowed'].includes(e.type)&&due(e)>0);
+  if(open.length)doc.autoTable({head:[['Who owes whom','Pending']],body:open.map(e=>[e.type==='lent'?e.person+' owes you':'You owe '+e.person,money(due(e))])});
+  doc.save('expense-report.pdf');
+};
+db.auth.getSession().then(({data})=>data.session&&load());
+</script>
+</body>
+</html>
